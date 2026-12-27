@@ -38,6 +38,15 @@ function getCurrentQuestion() {
   return questions[game.round] || null;
 }
 
+function normalizeBet(betLabel){
+		if (betLabel.slice(0,4) === "val_")
+			return betLabel.slice(4);
+		if (betLabel === "too_high")
+			return "Wszyscy za wysoko";
+		return betLabel;
+}
+
+
 const maps = {
     1: [2],
     2: [3, 3],
@@ -371,12 +380,9 @@ app.post('/bet', (req, res) => {
   }
   res.redirect('/');
 });
-// ==================== WIDOK HOSTA (/host) ====================
-app.get('/host', (req, res) => {
-  const q = getCurrentQuestion();
-  const playersList = Object.entries(game.players).sort((a, b) => b[1].score - a[1].score);
 
-  const playerRows = playersList.map(([nick, p]) => {
+function prepareRows(phase, playersList, game) {
+	return playersList.map(([nick, p]) => {
     const change = game.phase === 'results' && game.lastRoundChanges[nick]
       ? `(${game.lastRoundChanges[nick].delta >= 0 ? '+' : ''}${game.lastRoundChanges[nick].delta})`
       : '';
@@ -384,15 +390,23 @@ app.get('/host', (req, res) => {
       <tr>
         <td><b>${nick}</b></td>
         <td>${p.score} pkt ${change}</td>
-        <td>${p.answer === null ? '⏳ brak' : `✅ `}${p.answer !== null && !p.bet ? 'jest' : ""}${p.answer !== null && p.bet ? p.answer : ""}</td>
-        <td>${p.bet ? `💰 ${p.bet.slotId} (+${p.bet.extraChips})` : '—'}</td>
+        <td>${p.answer === null ? '⏳ brak' : `✅ `}${p.answer !== null && phase==="answering" ? 'jest' : ""}${p.answer !== null && phase!=="answering" ? p.answer : ""}</td>
+        <td>${p.bet ? `💰 (1+${p.bet.extraChips}) na ${normalizeBet(p.bet.slotId)}` : '—'}</td>
       </tr>
     `;
   }).join('');
+}
+
+
+// ==================== WIDOK HOSTA (/host) ====================
+app.get('/host', (req, res) => {
+  const q = getCurrentQuestion();
+  const playersList = Object.entries(game.players).sort((a, b) => b[1].score - a[1].score);
+  const playerRows = prepareRows(game.phase, playersList, game);
 
   let boardHtml = '';
   if (game.phase === 'betting') {
-    const answerRows = game.sortedSlots.map(s => `
+	const answerRows = game.sortedSlots.map(s => `
       <tr>
         <td><b>${s.label}</b></td>
         <td>${s.odds}:1</td>
@@ -406,7 +420,7 @@ app.get('/host', (req, res) => {
         return `<tr><td><b>${nick}</b></td><td class="muted">⏳ brak zakładu</td></tr>`;
       }
       const label = slotLabelById.get(p.bet.slotId) || p.bet.slotId;
-      return `<tr><td><b>${nick}</b></td><td>💰 <b>${label}</b> (+${p.bet.extraChips})</td></tr>`;
+	  return `<tr><td><b>${nick}</b></td><td>💰 <b>(1+${p.bet.extraChips}) na ${label}</b></td></tr>`;
     }).join('');
 
     boardHtml = `
