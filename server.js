@@ -1,0 +1,428 @@
+const express = require('express');
+const cookieParser = require('cookie-parser');
+const fs = require('fs');
+const path = require('path');
+
+const app = express();
+app.use(express.urlencoded({ extended: true }));
+app.use(express.json());
+app.use(cookieParser());
+
+const PORT = process.env.PORT || 3000;
+const questions = JSON.parse(fs.readFileSync(path.join(__dirname, 'questions.json'), 'utf8'));
+
+// Stan pojedynczej gry w pamięci
+const game = {
+  phase: 'answering', // 'answering' | 'betting' | 'results' | 'finished'
+  round: 0,
+  players: {}, // { [nick]: { score: 0, answer: null, bet: null } }
+  sortedSlots: [], // [{ id, value, odds, players: [] }]
+  winningSlotId: null,
+  lastRoundChanges: {} // { [nick]: { delta, reason } }
+};
+
+function getCurrentQuestion() {
+  return questions[game.round] || null;
+}
+
+function getOddsMap(count) {
+  // Prosty rozkład kursów Wits & Wagers dla posortowanych odpowiedzi
+  const maps = {
+    1: [3],
+    2: [3, 2],
+    3: [4, 2, 3],
+    4: [4, 3, 2, 3],
+    5: [5, 3, 2, 3, 4],
+    6: [5, 4, 3, 2, 3, 4],
+    7: [6, 4, 3, 2, 3, 4, 5]
+  };
+  if (maps[count]) return maps[count];
+  return Array.from({ length: count }, (_, i) => {
+    const mid = Math.floor(count / 2);
+    return Math.min(6, 2 + Math.abs(i - mid));
+  });
+}
+
+function buildSortedSlots() {
+  const byValue = new Map();
+  for (const [nick, p] of Object.entries(game.players)) {
+    if (p.answer !== null && !Number.isNaN(Number(p.answer))) {
+      const val = Number(p.answer);
+      if (!byValue.has(val)) byValue.set(val, []);
+      byValue.get(val).push(nick);
+    }
+  }
+  const sortedValues = Array.from(byValue.keys()).sort((a, b) => a - b);
+  const oddsArr = getOddsMap(sortedValues.length);
+
+  const slots = sortedValues.map((val, idx) => ({
+    id: `val_${val}`,
+    label: String(val),
+    value: val,
+    odds: oddsArr[idx] || 2,
+    players: byValue.get(val)
+  }));
+
+  // Pole "Wszyscy za wysoko"
+  slots.unshift({
+    id: 'too_high',
+    label: 'Wszyscy za wysoko',
+    value: -Infinity,
+    odds: 6,
+    players: []
+  });
+
+  return slots;
+}
+
+function resolveRound() {
+  const q = getCurrentQuestion();
+  if (!q) return;
+
+  const target = Number(q.answer);
+  const validSlots = game.sortedSlots.filter(s => s.id !== 'too_high' && s.value <= target);
+
+  if (validSlots.length === 0) {
+    game.winningSlotId = 'too_high';
+  } else {
+    // Najbliższa nieprzekraczająca (ostatnia z posortowanych <= target)
+    game.winningSlotId = validSlots[validSlots.length - 1].id;
+  }
+
+  const winningSlot = game.sortedSlots.find(s => s.id === game.winningSlotId);
+  game.lastRoundChanges = {};
+
+  for (const [nick, p] of Object.entries(game.players)) {
+    let delta = 0;
+    const notes = [];
+
+    // Bonus za trafną/najbliższą odpowiedź (opcjonalnie 3 pkt)
+    if (winningSlot && winningSlot.id !== 'too_high' && winningSlot.players.includes(nick)) {
+      delta += 3;
+      notes.push('+3 za najlepszą odpowiedź');
+    }
+
+    // Rozliczenie zakładu
+    if (p.bet && p.bet.slotId) {
+      const stake = Math.max(0, Number(p.bet.extraChips || 0));
+      const baseChip = 1; // 1 darmowy żeton na rundę
+      if (p.bet.slotId === game.winningSlotId) {
+        const win = (baseChip + stake) * winningSlot.odds;
+        delta += win;
+        notes.push(`+${win} za zakład (${winningSlot.odds}:1)`);
+      } else {
+        if (stake > 0) {
+          delta -= stake;
+          notes.push(`-${stake} utracone dodatkowe żetony`);
+        } else {
+          notes.push('0 za zakład');
+        }
+      }
+    } else {
+      notes.push('brak zakładu');
+    }
+
+    p.score += delta;
+    game.lastRoundChanges[nick] = { delta, reason: notes.join(', ') };
+  }
+}
+
+function renderPage(title, bodyHtml) {
+  return `<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${title}</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 900px; margin: 24px auto; padding: 0 16px; background: #0f172a; color: #f8fafc; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+    h1, h2, h3 { margin-top: 0; }
+    button, input, select { font-size: 16px; padding: 10px 14px; border-radius: 8px; border: 1px solid #475569; }
+    input, select { background: #0f172a; color: #f8fafc; }
+    button { background: #3b82f6; color: white; border: none; cursor: pointer; font-weight: 600; }
+    button:hover { background: #2563eb; }
+    button.secondary { background: #475569; }
+    button.danger { background: #dc2626; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+    th, td { border-bottom: 1px solid #334155; padding: 10px; text-align: left; }
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 13px; background: #334155; }
+    .win { background: #14532d !important; }
+    .row-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .muted { color: #94a3b8; }
+    .big { font-size: 24px; font-weight: 700; }
+  </style>
+</head>
+<body>${bodyHtml}</body>
+</html>`;
+}
+
+// ==================== WIDOK GRACZA (/) ====================
+app.get('/', (req, res) => {
+  const nick = req.cookies.ww_nick;
+  if (!nick || !game.players[nick]) {
+    return res.send(renderPage('Wits & Wagers - Dołącz', `
+      <div class="card">
+        <h1>🎲 Wits & Wagers</h1>
+        <p class="muted">Podaj swój nick, aby dołączyć do gry (zapisywany w cookie).</p>
+        <form method="POST" action="/join">
+          <input type="text" name="nick" placeholder="Twój nick" required maxlength="24" />
+          <button type="submit">Wejdź do gry</button>
+        </form>
+      </div>
+    `));
+  }
+
+  const player = game.players[nick];
+  const q = getCurrentQuestion();
+
+  if (game.phase === 'finished' || !q) {
+    return res.send(renderPage('Koniec gry', `
+      <div class="card">
+        <h1>🏁 Koniec gry!</h1>
+        <p class="big">Twój wynik (${nick}): ${player.score} pkt</p>
+        <a href="/"><button type="button" class="secondary">Odśwież</button></a>
+      </div>
+    `));
+  }
+
+  let content = `
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span class="badge">Gracz: ${nick} | Wynik: <b>${player.score} pkt</b></span>
+        <span class="badge">Pytanie ${game.round + 1} / ${questions.length}</span>
+      </div>
+      <h2 style="margin-top:16px;">${q.question}</h2>
+      ${q.unit ? `<p class="muted">Jednostka: ${q.unit}</p>` : ''}
+    </div>
+  `;
+
+  if (game.phase === 'answering') {
+    if (player.answer === null) {
+      content += `
+        <div class="card">
+          <h3>Twoja odpowiedź liczbowa</h3>
+          <form method="POST" action="/answer">
+            <input type="number" step="any" name="answer" placeholder="Wpisz liczbę" required />
+            <button type="submit">Wyślij odpowiedź</button>
+          </form>
+        </div>
+      `;
+    } else {
+      content += `
+        <div class="card">
+          <h3>✅ Odpowiedź wysłana: ${player.answer}</h3>
+          <p class="muted">Czekamy na pozostałych graczy i przejście hosta do fazy obstawiania.</p>
+          <a href="/"><button type="button">Odśwież stronę</button></a>
+        </div>
+      `;
+    }
+  } else if (game.phase === 'betting') {
+    if (!player.bet) {
+      const options = game.sortedSlots.map(s => `
+        <label style="display:block; padding:10px; border:1px solid #334155; border-radius:8px; margin-bottom:8px; cursor:pointer;">
+          <input type="radio" name="slotId" value="${s.id}" required />
+          <b>${s.label}</b> — kurs <span class="badge">${s.odds}:1</span>
+          ${s.players.length ? `<span class="muted">(odp: ${s.players.join(', ')})</span>` : ''}
+        </label>
+      `).join('');
+
+      content += `
+        <div class="card">
+          <h3>💰 Faza obstawiania</h3>
+          <p class="muted">Masz 1 darmowy żeton na tę rundę. Możesz dołożyć dodatkowe żetony ze swojego wyniku (obecnie: ${player.score} pkt).</p>
+          <form method="POST" action="/bet">
+            ${options}
+            <div style="margin-top:12px;">
+              <label>Dodatkowe żetony (0–${Math.max(0, player.score)}): </label>
+              <input type="number" name="extraChips" min="0" max="${Math.max(0, player.score)}" value="0" required />
+            </div>
+            <button type="submit" style="margin-top:12px;">Postaw zakład</button>
+          </form>
+        </div>
+      `;
+    } else {
+      const chosen = game.sortedSlots.find(s => s.id === player.bet.slotId);
+      content += `
+        <div class="card">
+          <h3>✅ Zakład przyjęty</h3>
+          <p>Postawiłeś na: <b>${chosen ? chosen.label : player.bet.slotId}</b> (+${player.bet.extraChips} dod. żetonów).</p>
+          <p class="muted">Czekamy, aż host zakończy obstawianie.</p>
+          <a href="/"><button type="button">Odśwież stronę</button></a>
+        </div>
+      `;
+    }
+  } else if (game.phase === 'results') {
+    const change = game.lastRoundChanges[nick] || { delta: 0, reason: '' };
+    const sign = change.delta > 0 ? '+' : '';
+    content += `
+      <div class="card">
+        <h3>📊 Wyniki rundy</h3>
+        <p>Poprawna odpowiedź: <b>${q.answer} ${q.unit || ''}</b></p>
+        <p class="big">Zmiana w tej rundzie: ${sign}${change.delta} pkt</p>
+        <p class="muted">${change.reason}</p>
+        <p>Twój łączny wynik: <b>${player.score} pkt</b></p>
+        <a href="/"><button type="button">Odśwież (czekaj na kolejne pytanie)</button></a>
+      </div>
+    `;
+  }
+
+  res.send(renderPage('Wits & Wagers - Gracz', content));
+});
+
+app.post('/join', (req, res) => {
+  const nick = (req.body.nick || '').trim();
+  if (!nick) return res.redirect('/');
+  if (!game.players[nick]) {
+    game.players[nick] = { score: 10, answer: null, bet: null };
+  }
+  res.cookie('ww_nick', nick, { maxAge: 24 * 60 * 60 * 1000 });
+  res.redirect('/');
+});
+
+app.post('/answer', (req, res) => {
+  const nick = req.cookies.ww_nick;
+  if (nick && game.players[nick] && game.phase === 'answering') {
+    const val = Number(req.body.answer);
+    if (!Number.isNaN(val)) {
+      game.players[nick].answer = val;
+    }
+  }
+  res.redirect('/');
+});
+
+app.post('/bet', (req, res) => {
+  const nick = req.cookies.ww_nick;
+  if (nick && game.players[nick] && game.phase === 'betting') {
+    const p = game.players[nick];
+    const extraChips = Math.min(Math.max(0, Number(req.body.extraChips || 0)), Math.max(0, p.score));
+    p.bet = { slotId: req.body.slotId, extraChips };
+  }
+  res.redirect('/');
+});
+
+// ==================== WIDOK HOSTA (/host) ====================
+app.get('/host', (req, res) => {
+  const q = getCurrentQuestion();
+  const playersList = Object.entries(game.players).sort((a, b) => b[1].score - a[1].score);
+
+  const playerRows = playersList.map(([nick, p]) => {
+    const change = game.phase === 'results' && game.lastRoundChanges[nick]
+      ? `(${game.lastRoundChanges[nick].delta >= 0 ? '+' : ''}${game.lastRoundChanges[nick].delta})`
+      : '';
+    return `
+      <tr>
+        <td><b>${nick}</b></td>
+        <td>${p.score} pkt ${change}</td>
+        <td>${p.answer === null ? '⏳ brak' : `✅ ${p.answer}`}</td>
+        <td>${p.bet ? `💰 ${p.bet.slotId} (+${p.bet.extraChips})` : '—'}</td>
+      </tr>
+    `;
+  }).join('');
+
+  let boardHtml = '';
+  if (game.phase === 'betting' || game.phase === 'results') {
+    const rows = game.sortedSlots.map(s => `
+      <tr class="${game.phase === 'results' && s.id === game.winningSlotId ? 'win' : ''}">
+        <td><b>${s.label}</b> ${game.phase === 'results' && s.id === game.winningSlotId ? '🏆' : ''}</td>
+        <td>${s.odds}:1</td>
+        <td>${s.players.join(', ') || '—'}</td>
+      </tr>
+    `).join('');
+    boardHtml = `
+      <div class="card">
+        <h3>Posortowana plansza obstawiania</h3>
+        <table>
+          <thead><tr><th>Pole</th><th>Kurs</th><th>Gracze</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  let controls = '';
+  if (game.phase === 'answering') {
+    controls = `<form method="POST" action="/host/end-answering"><button type="submit">Zakończ odpowiedzi (pokaż planszę obstawiania)</button></form>`;
+  } else if (game.phase === 'betting') {
+    controls = `<form method="POST" action="/host/end-betting"><button type="submit">Zakończ obstawianie (pokaż wyniki)</button></form>`;
+  } else if (game.phase === 'results') {
+    controls = `<form method="POST" action="/host/next-question"><button type="submit">Następne pytanie</button></form>`;
+  } else {
+    controls = `<p class="big">Gra zakończona!</p>`;
+  }
+
+  const body = `
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h1>🎛️ Panel Hosta</h1>
+        <span class="badge">Faza: <b>${game.phase}</b> | Pytanie ${Math.min(game.round + 1, questions.length)}/${questions.length}</span>
+      </div>
+      ${q ? `<h2>${q.question}</h2><p class="muted">Poprawna odpowiedź (widoczna dla hosta): ${game.phase === 'results' ? `<b>${q.answer} ${q.unit || ''}</b>` : 'ukryta do wyników'}</p>` : '<h2>Koniec pytań</h2>'}
+      <div class="row-actions" style="margin-top:16px;">
+        ${controls}
+        <a href="/host"><button type="button" class="secondary">Odśwież ekran</button></a>
+        <form method="POST" action="/host/reset" onsubmit="return confirm('Zresetować całą grę?');"><button type="submit" class="danger">Reset gry</button></form>
+      </div>
+    </div>
+
+    ${boardHtml}
+
+    <div class="card">
+      <h3>Gracze (${playersList.length})</h3>
+      <p class="muted">Link dla graczy: <code>http://&lt;ADRES_SERWERA&gt;:${PORT}/</code></p>
+      <table>
+        <thead><tr><th>Nick</th><th>Wynik</th><th>Odpowiedź</th><th>Zakład</th></tr></thead>
+        <tbody>${playerRows || '<tr><td colspan="4" class="muted">Brak graczy</td></tr>'}</tbody>
+      </table>
+    </div>
+  `;
+
+  res.send(renderPage('Wits & Wagers - Host', body));
+});
+
+app.post('/host/end-answering', (req, res) => {
+  if (game.phase === 'answering') {
+    game.sortedSlots = buildSortedSlots();
+    game.phase = 'betting';
+  }
+  res.redirect('/host');
+});
+
+app.post('/host/end-betting', (req, res) => {
+  if (game.phase === 'betting') {
+    resolveRound();
+    game.phase = 'results';
+  }
+  res.redirect('/host');
+});
+
+app.post('/host/next-question', (req, res) => {
+  if (game.phase === 'results') {
+    game.round += 1;
+    game.sortedSlots = [];
+    game.winningSlotId = null;
+    game.lastRoundChanges = {};
+    for (const p of Object.values(game.players)) {
+      p.answer = null;
+      p.bet = null;
+    }
+    game.phase = game.round < questions.length ? 'answering' : 'finished';
+  }
+  res.redirect('/host');
+});
+
+app.post('/host/reset', (req, res) => {
+  game.phase = 'answering';
+  game.round = 0;
+  game.players = {};
+  game.sortedSlots = [];
+  game.winningSlotId = null;
+  game.lastRoundChanges = {};
+  res.redirect('/host');
+});
+
+app.listen(PORT, () => {
+  console.log(`Wits & Wagers działa na http://localhost:${PORT}`);
+  console.log(`Gracze: http://localhost:${PORT}/`);
+  console.log(`Host:   http://localhost:${PORT}/host`);
+});

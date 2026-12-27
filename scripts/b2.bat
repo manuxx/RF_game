@@ -1,0 +1,1 @@
+curl -i -X POST http://localhost:3000/answer  -H "Cookie: ww_nick=abc"  -d "answer=1000"

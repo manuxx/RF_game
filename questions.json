@@ -1,0 +1,22 @@
+[
+  {
+    "question": "W którym roku odbył się pierwszy lot braci Wright?",
+    "answer": 1903,
+    "unit": "rok"
+  },
+  {
+    "question": "Ile wynosi wysokość Mount Everestu w metrach?",
+    "answer": 8848,
+    "unit": "m"
+  },
+  {
+    "question": "Ile planet znajduje się w Układzie Słonecznym?",
+    "answer": 8,
+    "unit": "planet"
+  },
+  {
+    "question": "W którym roku miała miejsce bitwa pod Grunwaldem?",
+    "answer": 1410,
+    "unit": "rok"
+  }
+]

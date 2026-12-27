@@ -1,0 +1,1 @@
+curl -i -X POST http://localhost:3000/bet -H "Cookie: ww_nick=abc" -d "slotId=val_1000" -d "extraChips=5"
