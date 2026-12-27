@@ -13,7 +13,8 @@ const PORT = process.env.PORT || 3000;
 const questions = JSON.parse(fs.readFileSync(path.join(__dirname, 'questions.json'), 'utf8'));
 
 const GAME_URL = 'https://rfgame.onrender.com/';
-const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(GAME_URL)}`;
+//const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(GAME_URL)}`;
+const qrUrl = "/qr-code.png"
 
 // Stan pojedynczej gry w pamięci
 const game = {
@@ -455,7 +456,7 @@ app.get('/host', (req, res) => {
         <h1>🎛️ Panel Hosta</h1>
         <span class="badge">Faza: <b>${game.phase}</b> | Pytanie ${Math.min(game.round + 1, questions.length)}/${questions.length}</span>
 		  <a class="qr-box" href="${GAME_URL}" target="_blank" rel="noopener noreferrer" title="Otwórz link dla graczy">
-			  <img src="/qr-code.jpg" alt="QR kod - link do gry ${GAME_URL}" />
+			  <img src="${qrUrl}" alt="QR kod - link do gry ${GAME_URL}" />
 		  </a>
       </div>
       ${q ? `<h2>${q.question}</h2><p class="muted">Poprawna odpowiedź (widoczna dla hosta): ${game.phase === 'results' ? `<b>${q.answer} ${q.unit || ''}</b>` : 'ukryta do wyników'}</p>` : '<h2>Koniec pytań</h2>'}
