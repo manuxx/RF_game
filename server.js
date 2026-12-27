@@ -25,18 +25,43 @@ function getCurrentQuestion() {
   return questions[game.round] || null;
 }
 
+const maps = {
+    1: [2],
+    2: [3, 3],
+	3: [3, 2, 3],
+    4: [4, 3, 3, 4],
+    5: [4, 3, 2, 3, 4],
+    6: [5, 4, 3, 3, 4, 5],
+    7: [5, 4, 3, 2, 3, 4, 5],
+    8: [6, 5, 4, 3, 3, 4, 5, 6],
+    9: [6, 5, 4, 3, 2, 3, 4, 5, 6],
+    10: [7, 6, 5, 4, 3, 3, 4, 5, 6, 7],
+    11: [7, 6, 5, 4, 3, 2, 3, 4, 5, 6, 7],
+    12: [8, 7, 6, 5, 4, 3, 3, 4, 5, 6, 7, 8],
+    13: [8, 7, 6, 5, 4, 3, 2, 3, 4, 5, 6, 7, 8],
+    14: [9, 8, 7, 6, 5, 4, 3, 3, 4, 5, 6, 7, 8, 9],
+    15: [9, 8, 7, 6, 5, 4, 3, 2, 3, 4, 5, 6, 7, 8, 9],
+    16: [10, 9, 8, 7, 6, 5, 4, 3, 3, 4, 5, 6, 7, 8, 9, 10],
+    17: [10, 9, 8, 7, 6, 5, 4, 3, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+    18: [11, 10, 9, 8, 7, 6, 5, 4, 3, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+    19: [11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+    20: [12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    21: [12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    22: [13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
+    23: [13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
+    24: [14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
+    25: [14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
+    26: [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+    27: [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+    28: [16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+    29: [16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+    30: [17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17],
+  };
 function getOddsMap(count) {
   // Prosty rozkład kursów Wits & Wagers dla posortowanych odpowiedzi
-  const maps = {
-    1: [3],
-    2: [3, 2],
-    3: [4, 2, 3],
-    4: [4, 3, 2, 3],
-    5: [5, 3, 2, 3, 4],
-    6: [5, 4, 3, 2, 3, 4],
-    7: [6, 4, 3, 2, 3, 4, 5]
-  };
   if (maps[count]) return maps[count];
+  // poprawic
+  console.error('poprawic wyscie poza zakres');
   return Array.from({ length: count }, (_, i) => {
     const mid = Math.floor(count / 2);
     return Math.min(6, 2 + Math.abs(i - mid));
@@ -52,7 +77,7 @@ function buildSortedSlots() {
       byValue.get(val).push(nick);
     }
   }
-  const sortedValues = Array.from(byValue.keys()).sort((a, b) => a - b);
+  const sortedValues = Array.from(byValue.keys()).sort((a, b) => b - a);
   const oddsArr = getOddsMap(sortedValues.length);
 
   const slots = sortedValues.map((val, idx) => ({
@@ -68,7 +93,7 @@ function buildSortedSlots() {
     id: 'too_high',
     label: 'Wszyscy za wysoko',
     value: -Infinity,
-    odds: 6,
+    odds: Math.max(6, oddsArr[0] + 1),
     players: []
   });
 
@@ -281,13 +306,24 @@ app.get('/', (req, res) => {
 });
 
 app.post('/join', (req, res) => {
-  const nick = (req.body.nick || '').trim();
-  if (!nick) return res.redirect('/');
-  if (!game.players[nick]) {
-    game.players[nick] = { score: 10, answer: null, bet: null };
-  }
-  res.cookie('ww_nick', nick, { maxAge: 24 * 60 * 60 * 1000 });
-  res.redirect('/');
+      const nick = (req.body.nick || '').trim();
+	  if (!nick) return res.redirect('/');
+	  if (!game.players[nick]) {
+		if(Object.keys(game.players).length >= Object.keys(maps).length) {
+			console.error('zwrot dla zbyt duzej liczby uczestnikow');
+			return res.status(403).send(renderPage('Limit graczy', `
+			  <div class="card">
+				<h1>🚫 Pokój pełny</h1>
+				<p class="muted">W grze jest już maksymalnie ${Object.keys(maps).length} graczy.</p>
+				<a href="/"><button type="button" class="secondary">Wróć</button></a>
+			  </div>
+			`));
+    	}
+	
+		game.players[nick] = { score: 10, answer: null, bet: null };
+	  }
+	  res.cookie('ww_nick', nick, { maxAge: 24 * 60 * 60 * 1000 });
+	  res.redirect('/');
 });
 
 app.post('/answer', (req, res) => {
@@ -437,7 +473,6 @@ app.get('/host', (req, res) => {
 		body = body.concat(`
 		<div class="card">
 		  <h3>Gracze (${playersList.length})</h3>
-		  <p class="muted">Link dla graczy: <code>http://&lt;ADRES_SERWERA&gt;:${PORT}/</code></p>
 		  <table>
 			<thead><tr><th>Nick</th><th>Wynik</th><th>Odpowiedź</th><th>Zakład</th></tr></thead>
 			<tbody>${playerRows || '<tr><td colspan="4" class="muted">Brak graczy</td></tr>'}</tbody>
