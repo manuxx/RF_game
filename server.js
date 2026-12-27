@@ -345,17 +345,6 @@ app.post('/answer', (req, res) => {
   res.redirect('/');
 });
 
-/*app.post('/bet', (req, res) => {
-  const nick = req.cookies.ww_nick;
-  if (nick && game.players[nick] && game.phase === 'betting') {
-    const p = game.players[nick];
-    const extraChips = Math.min(Math.max(0, Number(req.body.extraChips || 0)), Math.max(0, p.score));
-    p.bet = { slotId: req.body.slotId, extraChips };
-  }
-  res.redirect('/');
-});
-*/
-
 app.post('/bet', (req, res) => {
   const nick = req.cookies.ww_nick;
   if (nick && game.players[nick] && game.phase === 'betting') {
@@ -466,8 +455,7 @@ app.get('/host', (req, res) => {
         <h1>🎛️ Panel Hosta</h1>
         <span class="badge">Faza: <b>${game.phase}</b> | Pytanie ${Math.min(game.round + 1, questions.length)}/${questions.length}</span>
 		  <a class="qr-box" href="${GAME_URL}" target="_blank" rel="noopener noreferrer" title="Otwórz link dla graczy">
-			  <img src="/qr-code.jpeg" alt="QR kod do gry" />
-			  <div class="qr-caption">Dołącz:<br/>${GAME_URL}</div>
+			  <img src="/qr-code.jpg" alt="QR kod - link do gry ${GAME_URL}" />
 		  </a>
       </div>
       ${q ? `<h2>${q.question}</h2><p class="muted">Poprawna odpowiedź (widoczna dla hosta): ${game.phase === 'results' ? `<b>${q.answer} ${q.unit || ''}</b>` : 'ukryta do wyników'}</p>` : '<h2>Koniec pytań</h2>'}
