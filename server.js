@@ -7,9 +7,13 @@ const app = express();
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 app.use(cookieParser());
+app.use(express.static(path.join(__dirname, 'public')));
 
 const PORT = process.env.PORT || 3000;
 const questions = JSON.parse(fs.readFileSync(path.join(__dirname, 'questions.json'), 'utf8'));
+
+const GAME_URL = 'https://rfgame.onrender.com/';
+const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(GAME_URL)}`;
 
 // Stan pojedynczej gry w pamięci
 const game = {
@@ -20,6 +24,7 @@ const game = {
   winningSlotId: null,
   lastRoundChanges: {} // { [nick]: { delta, reason } }
 };
+
 
 function getCurrentQuestion() {
   return questions[game.round] || null;
@@ -161,7 +166,10 @@ function renderPage(title, bodyHtml) {
   <title>${title}</title>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; max-width: 960px; margin: 24px auto; padding: 0 16px; background: #0f172a; color: #f8fafc; }
-    .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+	.host-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+	.qr-box { background: #ffffff; color: #0f172a; padding: 8px; border-radius: 10px; text-align: center; flex-shrink: 0; width: 132px; }
+	.qr-box img { display: block; width: 116px; height: 116px; margin: 0 auto; }
+	.qr-caption { font-size: 11px; line-height: 1.25; margin-top: 6px; word-break: break-all; font-weight: 600; }    .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 20px; margin-bottom: 16px; }
     .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
     .two-col .card { margin-bottom: 0; }
     @media (max-width: 760px) { .two-col { grid-template-columns: 1fr; } }
@@ -457,6 +465,10 @@ app.get('/host', (req, res) => {
       <div style="display:flex; justify-content:space-between; align-items:center;">
         <h1>🎛️ Panel Hosta</h1>
         <span class="badge">Faza: <b>${game.phase}</b> | Pytanie ${Math.min(game.round + 1, questions.length)}/${questions.length}</span>
+		  <a class="qr-box" href="${GAME_URL}" target="_blank" rel="noopener noreferrer" title="Otwórz link dla graczy">
+			  <img src="/qr-code.jpeg" alt="QR kod do gry" />
+			  <div class="qr-caption">Dołącz:<br/>${GAME_URL}</div>
+		  </a>
       </div>
       ${q ? `<h2>${q.question}</h2><p class="muted">Poprawna odpowiedź (widoczna dla hosta): ${game.phase === 'results' ? `<b>${q.answer} ${q.unit || ''}</b>` : 'ukryta do wyników'}</p>` : '<h2>Koniec pytań</h2>'}
       <div class="row-actions" style="margin-top:16px;">
@@ -464,6 +476,7 @@ app.get('/host', (req, res) => {
         ${controls}
         <form method="POST" action="/host/reset" onsubmit="return confirm('Zresetować całą grę?');"><button type="submit" class="danger">Reset gry</button></form>
       </div>
+	  
     </div>
 
     ${boardHtml}
