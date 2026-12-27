@@ -16,6 +16,13 @@ const GAME_URL = 'https://rfgame.onrender.com/';
 //const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(GAME_URL)}`;
 const qrUrl = "/qr-code.png"
 
+const phaseNames = {
+	'answering' : 'odpowiedzi',
+	'betting' : 'obstawianie',
+	'results' : 'wyniki',
+	'finished' : 'zakończona'
+};
+
 // Stan pojedynczej gry w pamięci
 const game = {
   phase: 'answering', // 'answering' | 'betting' | 'results' | 'finished'
@@ -454,7 +461,7 @@ app.get('/host', (req, res) => {
     <div class="card">
       <div style="display:flex; justify-content:space-between; align-items:center;">
         <h1>🎛️ Panel Hosta</h1>
-        <span class="badge">Faza: <b>${game.phase}</b> | Pytanie ${Math.min(game.round + 1, questions.length)}/${questions.length}</span>
+        <span class="badge">Faza: <b>${phaseNames[game.phase]}</b> | Pytanie ${Math.min(game.round + 1, questions.length)}/${questions.length}</span>
 		  <a class="qr-box" href="${GAME_URL}" target="_blank" rel="noopener noreferrer" title="Otwórz link dla graczy">
 			  <img src="${qrUrl}" alt="QR kod - link do gry ${GAME_URL}" />
 		  </a>
