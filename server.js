@@ -135,8 +135,11 @@ function renderPage(title, bodyHtml) {
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${title}</title>
   <style>
-    body { font-family: system-ui, -apple-system, sans-serif; max-width: 900px; margin: 24px auto; padding: 0 16px; background: #0f172a; color: #f8fafc; }
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 960px; margin: 24px auto; padding: 0 16px; background: #0f172a; color: #f8fafc; }
     .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+    .two-col .card { margin-bottom: 0; }
+    @media (max-width: 760px) { .two-col { grid-template-columns: 1fr; } }
     h1, h2, h3 { margin-top: 0; }
     button, input, select { font-size: 16px; padding: 10px 14px; border-radius: 8px; border: 1px solid #475569; }
     input, select { background: #0f172a; color: #f8fafc; }
@@ -213,45 +216,52 @@ app.get('/', (req, res) => {
         <div class="card">
           <h3>✅ Odpowiedź wysłana: ${player.answer}</h3>
           <p class="muted">Czekamy na pozostałych graczy i przejście hosta do fazy obstawiania.</p>
-          <a href="/"><button type="button">Odśwież stronę</button></a>
+          <a href="/"><button class="secondary type="button">Odśwież stronę</button></a>
         </div>
       `;
     }
   } else if (game.phase === 'betting') {
-    if (!player.bet) {
-      const options = game.sortedSlots.map(s => `
-        <label style="display:block; padding:10px; border:1px solid #334155; border-radius:8px; margin-bottom:8px; cursor:pointer;">
-          <input type="radio" name="slotId" value="${s.id}" required />
-          <b>${s.label}</b> — kurs <span class="badge">${s.odds}:1</span>
-          ${s.players.length ? `<span class="muted">(odp: ${s.players.join(', ')})</span>` : ''}
-        </label>
-      `).join('');
-
-      content += `
-        <div class="card">
-          <h3>💰 Faza obstawiania</h3>
-          <p class="muted">Masz 1 darmowy żeton na tę rundę. Możesz dołożyć dodatkowe żetony ze swojego wyniku (obecnie: ${player.score} pkt).</p>
-          <form method="POST" action="/bet">
-            ${options}
-            <div style="margin-top:12px;">
-              <label>Dodatkowe żetony (0–${Math.max(0, player.score)}): </label>
-              <input type="number" name="extraChips" min="0" max="${Math.max(0, player.score)}" value="0" required />
-            </div>
-            <button type="submit" style="margin-top:12px;">Postaw zakład</button>
-          </form>
-        </div>
-      `;
-    } else {
-      const chosen = game.sortedSlots.find(s => s.id === player.bet.slotId);
-      content += `
-        <div class="card">
-          <h3>✅ Zakład przyjęty</h3>
-          <p>Postawiłeś na: <b>${chosen ? chosen.label : player.bet.slotId}</b> (+${player.bet.extraChips} dod. żetonów).</p>
-          <p class="muted">Czekamy, aż host zakończy obstawianie.</p>
-          <a href="/"><button type="button">Odśwież stronę</button></a>
-        </div>
-      `;
-    }
+	    const options = game.sortedSlots.map(s => `
+			<label style="display:block; padding:10px; border:1px solid #334155; border-radius:8px; margin-bottom:8px; cursor:pointer;">
+			  <input type="radio" name="slotId" value="${s.id}" required />
+			  <b>${s.label}</b> — kurs <span class="badge">${s.odds}:1</span>
+			  ${s.players.length ? `<span class="muted">(odp: ${s.players.join(', ')})</span>` : ''}
+			</label>
+	    `).join('');
+		if (!player.bet) {
+		  content += `
+			<div class="card">
+			  <h3>💰 Faza obstawiania</h3>
+			  <p class="muted">Masz 1 darmowy żeton na tę rundę. Możesz dołożyć dodatkowe żetony ze swojego wyniku (obecnie: ${player.score} pkt).</p>
+			  <form method="POST" action="/bet">
+				${options}
+				<div style="margin-top:12px;">
+				  <label>Dodatkowe żetony (0–${Math.max(0, player.score)}): </label>
+				  <input type="number" name="extraChips" min="0" max="${Math.max(0, player.score)}" value="0" required />
+				</div>
+				<button type="submit" style="margin-top:12px;">Postaw zakład</button>
+			  </form>
+			</div>
+		  `;
+		} else {
+		  const chosen = game.sortedSlots.find(s => s.id === player.bet.slotId);
+		  content += `
+			<div class="card">
+			  <h3>✅ Zakład przyjęty</h3>
+			  <p>Postawiłeś na: <b>${chosen ? chosen.label : player.bet.slotId}</b> (+${player.bet.extraChips} dod. żetonów).</p>
+			  <p class="muted">Czekamy, aż host zakończy obstawianie.</p>
+			  <form method="POST" action="/bet">
+				${options}
+				<div style="margin-top:12px;">
+				  <label>Dodatkowe żetony (0–${Math.max(0, player.score)}): </label>
+				  <input type="number" name="extraChips" min="0" max="${Math.max(0, player.score)}" value="0" required />
+				</div>
+				<a href="/"><button class="secondary" type="button">Odśwież stronę</button></a>
+				<button type="submit" style="margin-top:12px;">Zmień zakład</button>
+			  </form>
+			</div>
+		  `;
+		}
   } else if (game.phase === 'results') {
     const change = game.lastRoundChanges[nick] || { delta: 0, reason: '' };
     const sign = change.delta > 0 ? '+' : '';
@@ -262,7 +272,7 @@ app.get('/', (req, res) => {
         <p class="big">Zmiana w tej rundzie: ${sign}${change.delta} pkt</p>
         <p class="muted">${change.reason}</p>
         <p>Twój łączny wynik: <b>${player.score} pkt</b></p>
-        <a href="/"><button type="button">Odśwież (czekaj na kolejne pytanie)</button></a>
+        <a href="/"><button class="secondary" type="button">Odśwież (czekaj na kolejne pytanie)</button></a>
       </div>
     `;
   }
@@ -291,7 +301,7 @@ app.post('/answer', (req, res) => {
   res.redirect('/');
 });
 
-app.post('/bet', (req, res) => {
+/*app.post('/bet', (req, res) => {
   const nick = req.cookies.ww_nick;
   if (nick && game.players[nick] && game.phase === 'betting') {
     const p = game.players[nick];
@@ -300,7 +310,26 @@ app.post('/bet', (req, res) => {
   }
   res.redirect('/');
 });
+*/
 
+app.post('/bet', (req, res) => {
+  const nick = req.cookies.ww_nick;
+  if (nick && game.players[nick] && game.phase === 'betting') {
+    const p = game.players[nick];
+    const slotId = req.body.slotId;
+    const isValidSlot = game.sortedSlots.some(s => s.id === slotId);
+
+    if (!isValidSlot) {
+      game.errorByNick = game.errorByNick || {};
+      game.errorByNick[nick] = 'Wybrana odpowiedź nie znajduje się wśród zgłoszonych w tej rundzie.';
+      return res.status(400).redirect('/');
+    }
+
+    const extraChips = Math.min(Math.max(0, Number(req.body.extraChips || 0)), Math.max(0, p.score));
+    p.bet = { slotId, extraChips };
+  }
+  res.redirect('/');
+});
 // ==================== WIDOK HOSTA (/host) ====================
 app.get('/host', (req, res) => {
   const q = getCurrentQuestion();
@@ -314,17 +343,53 @@ app.get('/host', (req, res) => {
       <tr>
         <td><b>${nick}</b></td>
         <td>${p.score} pkt ${change}</td>
-        <td>${p.answer === null ? '⏳ brak' : `✅ ${p.answer}`}</td>
+        <td>${p.answer === null ? '⏳ brak' : `✅ `}${p.answer !== null && !p.bet ? 'jest' : ""}${p.answer !== null && p.bet ? p.answer : ""}</td>
         <td>${p.bet ? `💰 ${p.bet.slotId} (+${p.bet.extraChips})` : '—'}</td>
       </tr>
     `;
   }).join('');
 
   let boardHtml = '';
-  if (game.phase === 'betting' || game.phase === 'results') {
+  if (game.phase === 'betting') {
+    const answerRows = game.sortedSlots.map(s => `
+      <tr>
+        <td><b>${s.label}</b></td>
+        <td>${s.odds}:1</td>
+        <td>${s.players.join(', ') || '—'}</td>
+      </tr>
+    `).join('');
+
+    const slotLabelById = new Map(game.sortedSlots.map(s => [s.id, s.label]));
+    const betRows = playersList.map(([nick, p]) => {
+      if (!p.bet) {
+        return `<tr><td><b>${nick}</b></td><td class="muted">⏳ brak zakładu</td></tr>`;
+      }
+      const label = slotLabelById.get(p.bet.slotId) || p.bet.slotId;
+      return `<tr><td><b>${nick}</b></td><td>💰 <b>${label}</b> (+${p.bet.extraChips})</td></tr>`;
+    }).join('');
+
+    boardHtml = `
+      <div class="two-col">
+        <div class="card">
+          <h3>Odpowiedzi (posortowane)</h3>
+          <table>
+            <thead><tr><th>Pole</th><th>Kurs</th><th>Autorzy</th></tr></thead>
+            <tbody>${answerRows}</tbody>
+          </table>
+        </div>
+        <div class="card">
+          <h3>Zakłady graczy</h3>
+          <table>
+            <thead><tr><th>Gracz</th><th>Zakład</th></tr></thead>
+            <tbody>${betRows || '<tr><td colspan="2" class="muted">Brak graczy</td></tr>'}</tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  } else if (game.phase === 'results') {
     const rows = game.sortedSlots.map(s => `
-      <tr class="${game.phase === 'results' && s.id === game.winningSlotId ? 'win' : ''}">
-        <td><b>${s.label}</b> ${game.phase === 'results' && s.id === game.winningSlotId ? '🏆' : ''}</td>
+      <tr class="${s.id === game.winningSlotId ? 'win' : ''}">
+        <td><b>${s.label}</b> ${s.id === game.winningSlotId ? '🏆' : ''}</td>
         <td>${s.odds}:1</td>
         <td>${s.players.join(', ') || '—'}</td>
       </tr>
@@ -351,7 +416,7 @@ app.get('/host', (req, res) => {
     controls = `<p class="big">Gra zakończona!</p>`;
   }
 
-  const body = `
+  let body = `
     <div class="card">
       <div style="display:flex; justify-content:space-between; align-items:center;">
         <h1>🎛️ Panel Hosta</h1>
@@ -359,24 +424,27 @@ app.get('/host', (req, res) => {
       </div>
       ${q ? `<h2>${q.question}</h2><p class="muted">Poprawna odpowiedź (widoczna dla hosta): ${game.phase === 'results' ? `<b>${q.answer} ${q.unit || ''}</b>` : 'ukryta do wyników'}</p>` : '<h2>Koniec pytań</h2>'}
       <div class="row-actions" style="margin-top:16px;">
-        ${controls}
         <a href="/host"><button type="button" class="secondary">Odśwież ekran</button></a>
+        ${controls}
         <form method="POST" action="/host/reset" onsubmit="return confirm('Zresetować całą grę?');"><button type="submit" class="danger">Reset gry</button></form>
       </div>
     </div>
 
     ${boardHtml}
-
-    <div class="card">
-      <h3>Gracze (${playersList.length})</h3>
-      <p class="muted">Link dla graczy: <code>http://&lt;ADRES_SERWERA&gt;:${PORT}/</code></p>
-      <table>
-        <thead><tr><th>Nick</th><th>Wynik</th><th>Odpowiedź</th><th>Zakład</th></tr></thead>
-        <tbody>${playerRows || '<tr><td colspan="4" class="muted">Brak graczy</td></tr>'}</tbody>
-      </table>
-    </div>
-  `;
-
+	`;
+	if (game.phase !== 'betting') {
+	
+		body = body.concat(`
+		<div class="card">
+		  <h3>Gracze (${playersList.length})</h3>
+		  <p class="muted">Link dla graczy: <code>http://&lt;ADRES_SERWERA&gt;:${PORT}/</code></p>
+		  <table>
+			<thead><tr><th>Nick</th><th>Wynik</th><th>Odpowiedź</th><th>Zakład</th></tr></thead>
+			<tbody>${playerRows || '<tr><td colspan="4" class="muted">Brak graczy</td></tr>'}</tbody>
+		  </table>
+		</div>
+	  `);
+	}
   res.send(renderPage('Wits & Wagers - Host', body));
 });
 
