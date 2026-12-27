@@ -95,7 +95,7 @@ function buildSortedSlots() {
   }));
 
   // Pole "Wszyscy za wysoko"
-  slots.unshift({
+  slots.push({
     id: 'too_high',
     label: 'Wszyscy za wysoko',
     value: -Infinity,
@@ -117,7 +117,7 @@ function resolveRound() {
     game.winningSlotId = 'too_high';
   } else {
     // Najbliższa nieprzekraczająca (ostatnia z posortowanych <= target)
-    game.winningSlotId = validSlots[validSlots.length - 1].id;
+    game.winningSlotId = validSlots[0].id;
   }
 
   const winningSlot = game.sortedSlots.find(s => s.id === game.winningSlotId);
@@ -459,7 +459,7 @@ app.get('/host', (req, res) => {
 			  <img src="${qrUrl}" alt="QR kod - link do gry ${GAME_URL}" />
 		  </a>
       </div>
-      ${q ? `<h2>${q.question}</h2><p class="muted">Poprawna odpowiedź (widoczna dla hosta): ${game.phase === 'results' ? `<b>${q.answer} ${q.unit || ''}</b>` : 'ukryta do wyników'}</p>` : '<h2>Koniec pytań</h2>'}
+      ${q ? `<h2>${q.question}</h2><p class="muted">Poprawna odpowiedź: ${game.phase === 'results' ? `<b>${q.answer} ${q.unit || ''}</b>` : 'ukryta do wyników'}</p>` : '<h2>Koniec pytań</h2>'}
       <div class="row-actions" style="margin-top:16px;">
         <a href="/host"><button type="button" class="secondary">Odśwież ekran</button></a>
         ${controls}
